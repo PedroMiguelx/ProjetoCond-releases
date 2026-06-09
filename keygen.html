@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProjetoCond — Gerador de Licenças</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #0f0f13;
+    color: #e0e0e0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    background: #1a1a22;
+    border: 1px solid #2a2a3a;
+    border-radius: 14px;
+    padding: 32px 28px;
+    width: 100%;
+    max-width: 440px;
+  }
+  h1 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: #a78bfa;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 0.8rem;
+    color: #666;
+    margin-bottom: 28px;
+  }
+  label {
+    display: block;
+    font-size: 0.78rem;
+    color: #999;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  input, select {
+    width: 100%;
+    background: #111118;
+    border: 1px solid #2a2a3a;
+    border-radius: 8px;
+    color: #e0e0e0;
+    font-size: 0.95rem;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input:focus, select:focus { border-color: #7c3aed; }
+  select option { background: #1a1a22; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  #customHours { display: none; }
+  button {
+    width: 100%;
+    background: #7c3aed;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 13px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+    margin-top: 4px;
+  }
+  button:hover { background: #6d28d9; }
+  button:active { background: #5b21b6; }
+  .result {
+    display: none;
+    margin-top: 22px;
+    background: #111118;
+    border: 1px solid #2a2a3a;
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .result-label {
+    font-size: 0.72rem;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+  }
+  .result-value {
+    font-family: 'Courier New', monospace;
+    font-size: 1.05rem;
+    color: #a78bfa;
+    word-break: break-all;
+    margin-bottom: 14px;
+  }
+  .result-expiry {
+    font-size: 0.82rem;
+    color: #888;
+  }
+  .copy-btn {
+    background: #2a2a3a;
+    color: #ccc;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 8px 14px;
+    border-radius: 6px;
+    margin-top: 12px;
+    width: auto;
+  }
+  .copy-btn:hover { background: #3a3a4a; }
+  .copied { color: #4ade80 !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>ProjetoCond</h1>
+  <p class="subtitle">Gerador de chaves de licença — uso interno</p>
+
+  <label>Email do cliente</label>
+  <input type="email" id="email" placeholder="exemplo@email.com" autocomplete="off" autocapitalize="none">
+
+  <label>Duração</label>
+  <select id="tipo" onchange="onTipoChange()">
+    <option value="trial">Trial — 24 horas</option>
+    <option value="monthly">Monthly — 30 dias</option>
+    <option value="custom">Personalizado (horas)</option>
+  </select>
+
+  <div id="customHours">
+    <label>Número de horas</label>
+    <input type="number" id="horas" placeholder="ex: 72" min="1">
+  </div>
+
+  <button onclick="gerar()">Gerar chave</button>
+
+  <div class="result" id="result">
+    <div class="result-label">Chave de licença</div>
+    <div class="result-value" id="resultKey">—</div>
+    <div class="result-expiry" id="resultExpiry"></div>
+    <button class="copy-btn" onclick="copiar()">Copiar chave</button>
+  </div>
+</div>
+
+<script>
+const SECRET = 'aminhafilhabeatriz';
+
+function onTipoChange() {
+  const v = document.getElementById('tipo').value;
+  document.getElementById('customHours').style.display = v === 'custom' ? 'block' : 'none';
+}
+
+async function hmacSha256(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return Array.from(new Uint8Array(sig))
+    .map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+async function gerar() {
+  const email = document.getElementById('email').value.trim().toLowerCase();
+  if (!email || !email.includes('@')) { alert('Insere um email válido.'); return; }
+
+  const tipo = document.getElementById('tipo').value;
+  const nowHours = Math.floor(Date.now() / 3600000);
+  let duracao;
+  if (tipo === 'trial')        duracao = 24;
+  else if (tipo === 'monthly') duracao = 30 * 24;
+  else {
+    duracao = parseInt(document.getElementById('horas').value, 10);
+    if (isNaN(duracao) || duracao < 1) { alert('Insere um número de horas válido.'); return; }
+  }
+
+  const expiryHours = nowHours + duracao;
+  const hex = expiryHours.toString(16).toUpperCase().padStart(5, '0');
+  const hash = await hmacSha256(SECRET, email + ':' + hex);
+  const key = `COND-${hex}-${hash.slice(0,5)}-${hash.slice(5,10)}-${hash.slice(10,15)}`;
+
+  const expiry = new Date(expiryHours * 3600000);
+  const opts = { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+
+  document.getElementById('resultKey').textContent = key;
+  document.getElementById('resultExpiry').textContent =
+    `Expira: ${expiry.toLocaleString('pt-PT', opts)} (${duracao}h)`;
+
+  const r = document.getElementById('result');
+  r.style.display = 'block';
+  const copyBtn = r.querySelector('.copy-btn');
+  copyBtn.textContent = 'Copiar chave';
+  copyBtn.classList.remove('copied');
+}
+
+function copiar() {
+  const key = document.getElementById('resultKey').textContent;
+  navigator.clipboard.writeText(key).then(() => {
+    const btn = document.querySelector('.copy-btn');
+    btn.textContent = 'Copiado!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copiar chave'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+</script>
+</body>
+</html>
